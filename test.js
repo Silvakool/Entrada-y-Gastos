@@ -1,0 +1,14 @@
+const a=require("assert"),m=require("./app.js");
+a.strictEqual(m.parseMonto("150.000"),150000);a.strictEqual(m.parseMonto("Gs. 1.500.000"),1500000);a.strictEqual(m.parseMonto(" 25000 "),25000);
+["", "0","-5","12,5","12.5a","abc","1000000000000000"].forEach(v=>a.strictEqual(m.parseMonto(v),null,v));
+a.strictEqual(m.fmt(1234567),"Gs. 1.234.567");a.strictEqual(m.fmt(500),"Gs. 500");
+a.ok(m.validDate("2026-12-09"));a.ok(!m.validDate("2026-02-30"));a.ok(!m.validDate("09/12/2026"));
+const L=[{id:"1",tipo:"ingreso",monto:3000000,fecha:"2026-12-01",cat:"Salario",desc:"Sueldo"},{id:"2",tipo:"gasto",monto:150000,fecha:"2026-12-05",cat:"Comida",desc:"Super"}];
+a.deepStrictEqual(m.totals(L),{ing:3000000,gas:150000,ini:0,saldo:2850000});
+a.ok(m.isDup(L,{tipo:"gasto",monto:150000,fecha:"2026-12-05",cat:"comida",desc:" SUPER "}));
+a.ok(!m.isDup(L,{tipo:"gasto",monto:150000,fecha:"2026-12-05",cat:"Comida",desc:"Super"},"2"));
+a.ok(!m.isDup(L,{tipo:"gasto",monto:150001,fecha:"2026-12-05",cat:"Comida",desc:"Super"}));
+a.strictEqual(m.filtrar(L,{desde:"2026-12-02",hasta:"",tipo:""}).length,1);a.strictEqual(m.filtrar(L,{desde:"",hasta:"",tipo:"ingreso"}).length,1);
+a.ok(m.validRec(L[0]));a.ok(!m.validRec({id:"x",tipo:"otro",monto:5,fecha:"2026-12-01",cat:"a"}));
+a.strictEqual(m.totals(L.concat([{id:"saldo-inicial",tipo:"inicial",monto:1000000,fecha:"2026-12-01",cat:"Saldo inicial"}])).saldo,3850000);a.ok(m.validRec({id:"saldo-inicial",tipo:"inicial",monto:1000000,fecha:"2026-12-01",cat:"Saldo inicial"}));
+console.log("OK: todas las pruebas de lógica pasaron");
