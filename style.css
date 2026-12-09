@@ -32,3 +32,13 @@ nav button.on{color:var(--g);font-weight:700}nav i{display:block;font-style:norm
 #toast.show{opacity:1}#toast.bad{background:var(--r);color:#fff}
 .filt{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}.filt .full{grid-column:1/-1}
 p.note{color:var(--mut);font-size:14px}
+#lock{position:fixed;inset:0;z-index:100;background:#0B0D0C;display:none;align-items:center;justify-content:center;padding:var(--top) 24px var(--bot)}
+#lock.show{display:flex}#lock .lk{width:100%;max-width:320px;text-align:center}
+#lock .lt{font-size:20px;font-weight:700;margin-bottom:18px}
+#lock .dots{display:flex;gap:16px;justify-content:center;margin-bottom:10px}
+#lock .dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--g)}#lock .dots i.on{background:var(--g)}
+#lock .lm{min-height:1.4em;color:var(--r);font-size:14px;margin-bottom:14px}
+#lock .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+#lock .pad button{font:inherit;font-size:24px;font-weight:600;height:64px;border-radius:50%;border:1px solid var(--line);background:var(--s1);color:var(--ink)}
+#lock .pad button.ghost{background:none;border:0;font-size:14px;color:var(--mut)}
+#lock.nocancel [data-k=x]{visibility:hidden}#lock.off .pad{pointer-events:none;opacity:.4}

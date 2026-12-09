@@ -53,7 +53,7 @@ function vForm(tipo){if(tipo==="inicial"){var ex=movs.filter(function(x){return 
 function vHist(){return'<h1>Historial</h1><div class="filt"><label>Desde<input type="date" id="h_desde" value="'+filtro.desde+'"></label><label>Hasta<input type="date" id="h_hasta" value="'+filtro.hasta+'"></label><label class="full">Tipo<select id="h_tipo"><option value="">Todos</option><option value="ingreso"'+(filtro.tipo==="ingreso"?" selected":"")+'>Ingresos</option><option value="gasto"'+(filtro.tipo==="gasto"?" selected":"")+'>Gastos</option></select></label><button class="btn sec mini full" data-a="clear">Quitar filtros</button></div><div id="lista"></div>';}
 function lista(){var l=sortM(filtrar(movs,filtro)),t=totals(l);
  $("lista").innerHTML=l.length?'<p class="note">'+l.length+" movimiento(s) · Saldo del filtro: "+fmt(t.saldo)+"</p>"+l.map(function(x){return fila(x,true);}).join(""):'<p class="empty">No hay movimientos para mostrar.</p>';}
-function vResp(){return'<h1>Respaldo</h1><p class="note">Tus datos están en este dispositivo. Guarda una copia seguido (Archivos, iCloud, correo o WhatsApp).</p><div class="card" style="display:grid;gap:10px"><button class="btn" data-a="export">Exportar copia (JSON)</button><button class="btn sec" data-a="copy">Copiar respaldo al portapapeles</button><label class="btn sec" style="text-align:center">Importar copia<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lb"></p>';}
+function vResp(){return'<h1>Respaldo</h1><p class="note">Tus datos están en este dispositivo. Guarda una copia seguido (Archivos, iCloud, correo o WhatsApp).</p><div class="card" style="display:grid;gap:10px"><button class="btn" data-a="export">Exportar copia (JSON)</button><button class="btn sec" data-a="copy">Copiar respaldo al portapapeles</button><label class="btn sec" style="text-align:center">Importar copia<input type="file" id="imp" accept="application/json,.json" hidden></label></div><p class="note" id="lb"></p><h2>Seguridad</h2><div class="card" style="display:grid;gap:10px">'+(!canPin?'<p class="note">Este navegador no permite activar el PIN.</p>':hasPin()?'<button class="btn sec" data-a="pinchg">Cambiar PIN</button><button class="btn del" data-a="pinoff">Quitar PIN</button>':'<button class="btn" data-a="pinon">Activar PIN de 4 dígitos</button>')+'</div><p class="note">El PIN bloquea la app, pero no cifra los datos. Si lo olvidas, deberás borrar los datos de la app y restaurar tu copia de seguridad.</p>';}
 
 var NAV=[["inicio","⌂","Inicio"],["ingreso","＋","Ingreso"],["gasto","－","Gasto"],["historial","☰","Historial"],["respaldo","⇪","Respaldo"]];
 function render(){$("nav").innerHTML=NAV.map(function(n){return'<button data-tab="'+n[0]+'" class="'+(tab===n[0]?"on":"")+'"><i>'+n[1]+"</i>"+n[2]+"</button>";}).join("");
@@ -104,11 +104,48 @@ document.addEventListener("click",function(e){var b=e.target.closest("[data-tab]
  else if(a==="del"){if(confirm("¿Eliminar este movimiento? No se puede deshacer."))dbDel(id).then(function(){movs=movs.filter(function(x){return x.id!==id;});mirror();lista();toast("Eliminado");});}
  else if(a==="cancel"){go("historial");}
  else if(a==="clear"){filtro={desde:"",hasta:"",tipo:""};render();}
- else if(a==="export")exportar();else if(a==="copy")copiar();});
+ else if(a==="export")exportar();else if(a==="copy")copiar();else if(a==="pinon"||a==="pinchg"||a==="pinoff")pinFlow(a);});
 document.addEventListener("submit",function(e){if(e.target.id==="form")guardar(e);});
 document.addEventListener("change",function(e){var t=e.target.id;
  if(t==="h_desde"||t==="h_hasta"||t==="h_tipo"){filtro={desde:$("h_desde").value,hasta:$("h_hasta").value,tipo:$("h_tipo").value};lista();}
  if(t==="imp"&&e.target.files[0]){importar(e.target.files[0]);e.target.value="";}});
+
+/* ---------- PIN ---------- */
+var pinRes=null,buf="",lockEl,unlocking=false,hiddenAt=0;
+var canPin=typeof crypto!=="undefined"&&!!crypto.subtle;
+function pinRec(){try{return JSON.parse(localStorage.getItem("mdp_pin")||"null");}catch(e){return null;}}
+function hasPin(){return!!pinRec();}
+function hex(b){return Array.prototype.map.call(new Uint8Array(b),function(x){return("0"+x.toString(16)).slice(-2);}).join("");}
+function hashPin(pin,salt){var enc=new TextEncoder();return crypto.subtle.importKey("raw",enc.encode(pin),"PBKDF2",false,["deriveBits"]).then(function(k){return crypto.subtle.deriveBits({name:"PBKDF2",salt:enc.encode(salt),iterations:100000,hash:"SHA-256"},k,256);}).then(hex);}
+function savePin(pin){var salt=hex(crypto.getRandomValues(new Uint8Array(16)));return hashPin(pin,salt).then(function(h){localStorage.setItem("mdp_pin",JSON.stringify({s:salt,h:h}));localStorage.removeItem("mdp_fails");});}
+function checkPin(pin){var r=pinRec();return r?hashPin(pin,r.s).then(function(h){return h===r.h;}):Promise.resolve(true);}
+function dots(){var d="";for(var i=0;i<4;i++)d+='<i class="'+(i<buf.length?"on":"")+'"></i>';lockEl.querySelector(".dots").innerHTML=d;}
+function buildLock(){lockEl=document.createElement("div");lockEl.id="lock";
+ lockEl.innerHTML='<div class="lk"><div class="lt"></div><div class="dots"></div><div class="lm"></div><div class="pad">'+[1,2,3,4,5,6,7,8,9,"c",0,"d"].map(function(k){return k==="c"?'<button data-k="x" class="ghost">Cancelar</button>':k==="d"?'<button data-k="d" class="ghost">⌫</button>':'<button data-k="'+k+'">'+k+"</button>";}).join("")+"</div></div>";
+ document.body.appendChild(lockEl);
+ lockEl.addEventListener("click",function(e){var b=e.target.closest("button");if(!b||!pinRes)return;var k=b.dataset.k;
+  if(k==="x"){var r=pinRes;pinRes=null;buf="";r(null);return;}
+  if(k==="d"){buf=buf.slice(0,-1);dots();return;}
+  if(buf.length<4){buf+=k;dots();if(buf.length===4){var p=buf,r2=pinRes;pinRes=null;setTimeout(function(){buf="";dots();r2(p);},120);}}});}
+function pinPrompt(title,msg,cancelable){if(!lockEl)buildLock();return new Promise(function(ok){buf="";dots();
+ lockEl.querySelector(".lt").textContent=title;lockEl.querySelector(".lm").textContent=msg||"";
+ lockEl.classList.toggle("nocancel",!cancelable);lockEl.classList.remove("off");lockEl.classList.add("show");pinRes=ok;});}
+function hideLock(){if(lockEl){lockEl.classList.remove("show");pinRes=null;buf="";}}
+function unlock(){if(unlocking||!hasPin())return;unlocking=true;
+ (function loop(msg){var f=JSON.parse(localStorage.getItem("mdp_fails")||'{"n":0,"u":0}'),w=f.u-Date.now();
+  if(w>0){if(!lockEl)buildLock();lockEl.classList.add("show","off");lockEl.querySelector(".lt").textContent="Demasiados intentos";lockEl.querySelector(".lm").textContent="Espera "+Math.ceil(w/1000)+" s";pinRes=null;setTimeout(function(){loop("");},Math.min(w,1000));return;}
+  pinPrompt("Ingresa tu PIN",msg,false).then(checkPin).then(function(ok){
+   if(ok){localStorage.removeItem("mdp_fails");hideLock();unlocking=false;return;}
+   f.n++;if(f.n>=5){f.u=Date.now()+30000;f.n=0;}localStorage.setItem("mdp_fails",JSON.stringify(f));loop("PIN incorrecto");});})("");}
+function crearPin(){return pinPrompt("Crea tu PIN de 4 dígitos","",true).then(function(a){if(a===null)return null;
+ return pinPrompt("Repite tu PIN","",true).then(function(b){if(b===null)return null;if(a!==b){toast("Los PIN no coinciden",true);return null;}return savePin(a).then(function(){return true;});});});}
+function verificar(){return pinPrompt("Ingresa tu PIN actual","",true).then(function(p){return p===null?false:checkPin(p).then(function(ok){if(!ok)toast("PIN incorrecto",true);return ok;});});}
+function pinFlow(a){if(!canPin)return toast("Este navegador no permite activar el PIN",true);
+ (a==="pinon"?Promise.resolve(true):verificar()).then(function(ok){if(!ok)return false;
+  if(a==="pinoff"){localStorage.removeItem("mdp_pin");toast("PIN quitado");return true;}
+  return crearPin().then(function(r){if(r)toast(a==="pinon"?"PIN activado":"PIN cambiado");return r;});}).then(function(){hideLock();render();});}
+document.addEventListener("visibilitychange",function(){if(document.hidden)hiddenAt=Date.now();else if(hasPin()&&hiddenAt&&Date.now()-hiddenAt>60000)unlock();});
+unlock();
 
 /* ---------- Inicio ---------- */
 openDB().then(dbAll).then(function(l){movs=l.filter(validRec);
